@@ -1,67 +1,161 @@
-    const next = arr[(idx + (e.key === "ArrowRight" ? 1 : arr.length - 1)) % arr.length];
-    next.focus(); next.click();
-  }));
+Conversation Log
+이 디자인과 UI를 최적화하기 위해 어떤 MCP를 쓰고 어떻게 프롬프트를 넣어야 하지?
 
-  $$(".filter").forEach(b => b.addEventListener("click", () => {
-    $$(".filter").forEach(x => x.setAttribute("aria-pressed", "false"));
-    b.setAttribute("aria-pressed", "true");
-    filter = b.dataset.filter;
-    renderDay();
-  }));
+방금 설치한 9개 MCP가 현재 세션에 모두 정상 연결되었습니다.
 
-  $("#rateInput").addEventListener("input", e => {
-    const v = parseFloat(e.target.value);
-    if (!v || v <= 0) return;
-    rate = Math.min(400, Math.max(50, v));
-    setStatus("manual");
-    paintRate();
-  });
-  $("#syncRate").addEventListener("click", () => {
-    rate = liveRate;
-    setStatus(status === "manual" ? (updatedAt === "기본값" ? "fallback" : "live") : status);
-    paintRate();
-    toast("실시간 환율 " + rate.toFixed(2) + "원을 적용했습니다.");
-  });
-  $("#resetBudget").addEventListener("click", () => {
-    resetBudgetDefaults();
-    try { localStorage.removeItem(LS_BUDGET); } catch (err) {}
-    renderBudgetRows();
-    paintBudget();
-    toast("기본 추천 예산으로 복원했습니다.");
-  });
+붙여주신 코드는 React/Tailwind가 아닌 순수 단일 파일(Vanilla HTML/CSS/JS) 기반의 현장용 모바일 여행 대시보드이므로, 모든 MCP를 다 쓸 필요 없이 가장 효과가 큰 핵심 4종만 조합해서 쓰는 것이 가장 효율적입니다.
 
-  $("#copyBtn").addEventListener("click", () => copyText(summaryText(), "일정과 예산 요약을 복사했습니다."));
-  $("#navCopy").addEventListener("click", () => copyText(summaryText(), "일정과 예산 요약을 복사했습니다."));
-  $("#printBtn").addEventListener("click", () => window.print());
-  $("#resetChecks").addEventListener("click", () => {
-    Object.keys(checkState).forEach(k => delete checkState[k]);
-    try { localStorage.removeItem(LS_CHECKS); } catch (e) {}
-    $$("[data-check]").forEach(c => { c.checked = false; });
-    paintChecks();
-    toast("체크리스트를 초기화했습니다.");
-  });
+1. 이 HTML 파일에 딱 맞는 MCP 4종
+단계	사용할 MCP	이 파일에서의 역할
+1. UX·접근성 진단	ux-patterns	review_code, check_accessibility, pattern_advisor 도구로 HTML/CSS의 UX 패턴 결함, 키보드/ARIA 누락, 명도 대비를 코드 단위로 정밀 감사
+2. 시각·반응형 검증	playwright	실제 브라우저에서 데스크톱(1440×900)·모바일(390×844) 스크린샷 촬영, 일자 탭·필터·환율 계산기·예산 입력 인터랙션 및 레이아웃 깨짐 확인
+3. 성능·스타일 감사	chrome-devtools	lighthouse_audit과 get_css_styles로 성능(LCP/CLS), 접근성 점수, 실제 계산된 폰트/간격/명도 대비 수치 실측
+4. 비주얼·디테일 강화	frontend-inspo	순수 HTML/CSS에 바로 참고할 수 있는 카드·배지·마이크로 인터랙션·모달 패턴 코드 검색 (search_all, get_code)
 
-  $$(".nav-link").forEach(a => a.addEventListener("click", e => {
-    e.preventDefault();
-    const el = document.getElementById(a.dataset.sec);
-    if (!el) return;
-    const top = el.getBoundingClientRect().top + window.scrollY - 76;
-    window.scrollTo({ top, behavior: reduced ? "auto" : "smooth" });
-    history.replaceState(null, "", "#" + a.dataset.sec);
-  }));
+참고 (지금은 안 써도 되는 MCP): shadcn·magic-ui는 React/Tailwind 프로젝트용이고, talk-to-figma는 Figma 시안이 있을 때 쓰는 도구입니다. (향후 이 대시보드를 React/Next.js 앱으로 전환할 때 사용하시면 됩니다.)
 
-  /* ---------------- boot ---------------- */
-  renderTaxiTabs();
-  selectTaxiPlace("glp");
-  renderDay();
-  renderBudgetRows();
-  renderChecks();
-  paintRate();
-  checkNavOverflow();
-  setStatus("loading");
-  loadRate(false).then(() => spy());
-  spy();
-})();
-</script>
-</body>
-</html>
+2. 현재 코드에서 바로 잡을 수 있는 주요 개선 포인트
+
+프롬프트를 넣을 때 아래 실측 포인트를 함께 짚어주면 결과물 품질이 확 올라갑니다.
+
+모바일 현장 UX(핵심): 아이와 걸으며 한 손으로 쓰는 여행 페이지인데, 실시간 환율 계산기가 최상단 히어로에만 고정되어 있고, 택시 기사님께 보여줄 한자 목적지(澳門上葡京, 官也街, 議事亭前地)가 섹션 04 본문에 작게 숨어 있습니다.
+터치 영역 부족: 모바일에서 .fx-chips button(32px), .fx-refresh(28px), .filter(34px)가 권장 최소 터치 영역(44px)보다 작습니다.
+접근성(a11y) 누락:
+860px 이하 모바일에서 #copyBtn, #printBtn의 텍스트(.lbl)가 숨겨지는데 aria-label이 없어 스크린리더/접근성 감점이 발생합니다.
+.seg(role="tablist")와 #timeline 간 aria-controls / role="tabpanel" 연결이 빠져 있습니다.
+다크 배경(#0D1411) 위 보조 텍스트(rgba(255,255,255,.42~.5))의 명도 대비가 WCAG AA 기준(4.5:1) 미달입니다.
+미작동 코드/성능: JS IntersectionObserver가 .reveal에 .in 클래스를 붙이지만 CSS에 .reveal.in 트랜지션이 없어 스크롤 애니메이션이 동작하지 않습니다. 또한 하단에 불필요한 외부 Cloudflare beacon 스크립트가 남아 있습니다.
+3. 단계별 복붙용 실전 프롬프트
+
+원하시는 목적에 따라 아래 프롬프트를 그대로 복사해 사용하시면 됩니다.
+
+Step 1. UX 패턴 & 접근성 코드 감사 (ux-patterns)
+text
+ux-patterns MCP의 review_code, check_accessibility, pattern_advisor를 사용해서
+이 마카오 여행 대시보드 HTML을 분석해줘.
+특히 아래 3가지 관점에서 우선순위별 개선안을 정리해줘:
+1) 모바일 한 손 조작 UX (아이와 이동 중 환율 계산기 접근, 택시 한자 목적지 크게 보기)
+2) WCAG 2.1 AA 명도 대비, 모바일 터치 타겟(44px 이상), ARIA(tablist/아이콘 버튼)
+3) 예산 시뮬레이터와 체크리스트의 상태 피드백 및 초기화 UX
+Step 2. 실제 브라우저 렌더링 & Lighthouse 감사 (playwright + chrome-devtools)
+text
+이 HTML 파일을 로컬로 띄운 뒤 playwright MCP와 chrome-devtools MCP로 점검해줘:
+1) 1440x900(데스크톱)과 390x844(모바일) 화면을 각각 스크린샷 찍고 시각적 위계·여백·줄바꿈·오버플로우 문제를 진단해줘.
+2) 일자 탭 전환, 결제 유형 필터, 환율 계산기 입력, 예산 금액 수정, 체크리스트 체크가 모바일에서도 정상 동작하는지 클릭 테스트해줘.
+3) chrome-devtools의 lighthouse_audit으로 성능·접근성·모범사례 점수를 측정하고 감점 원인을 뽑아줘.
+Step 3. 비주얼 디테일 & 마이크로 인터랙션 레퍼런스 적용 (frontend-inspo)
+text
+현재 에디토리얼 톤(Jade #0B6B57, Gold #A2762A, Clay #BE5133, Paper #F5F6F1)과
+단일 파일 Vanilla HTML/CSS 구조는 유지하면서 시각적 완성도를 끌어올리고 싶어.
+frontend-inspo MCP에서 순수 CSS로 구현 가능한 세련된 카드 호버, 플로팅 계산기 바텀시트,
+택시 목적지 전체화면 카드, 스크롤 리빌 트랜지션 레퍼런스를 찾아 이 디자인 시스템에 맞게 반영해줘.
+4. 한 번에 끝내는 올인원 마스터 프롬프트 (추천)
+
+단계별로 나누기 귀찮으실 때, 아래 프롬프트 하나로 진단 ➔ 리팩토링 ➔ 브라우저 검증까지 전체 루프를 돌릴 수 있습니다.
+
+text
+이 마카오 2박 3일 가족여행 대시보드 HTML의 디자인과 UI/UX를 최적화해줘.
+단일 HTML 파일(Vanilla HTML/CSS/JS)과 현재 에디토리얼 컬러 시스템(Jade/Gold/Clay/Paper)은 유지하되,
+반드시 아래 순서로 설치된 MCP를 활용해 작업해줘:
+1. [ux-patterns MCP] review_code와 check_accessibility로 현재 코드의 UX/접근성 문제를 진단.
+2. [frontend-inspo MCP] 모바일 바텀시트/카드/마이크로 인터랙션 CSS 레퍼런스 참고.
+3. 아래 핵심 개선사항을 반영해 코드 리팩토링:
+   - 모바일 어디서나 열 수 있는 플로팅 환율 계산기 버튼 + 바텀시트
+   - 택시 기사님께 바로 보여줄 수 있는 한자 목적지(澳門上葡京, 官也街, 議事亭前地) 전체화면 확대 카드
+   - WCAG AA 명도 대비 보정, 모바일 터치 타겟 44px 확보, 아이콘 버튼 aria-label 및 tabpanel ARIA 보완
+   - 예산 초기화 버튼 추가, 미작동 .reveal 스크롤 모션 정리, 불필요한 외부 beacon 스크립트 제거
+4. [playwright MCP & chrome-devtools MCP] 수정된 HTML을 1440px / 390px 뷰포트에서 렌더링해
+   스크린샷·인터랙션·Lighthouse 점수를 검증하고, 문제가 남으면 수정 후 최종 결과를 보고해줘.
+
+원하시면 방금 붙여주신 HTML을 워크스페이스 파일로 저장한 뒤, 위 올인원 마스터 프롬프트대로 제가 지금 바로 MCP들을 실행해 최적화해 드릴까요?
+
+좋아. 실행해줘
+
+설치된 MCP(ux-patterns, frontend-inspo, playwright)를 활용해 마카오 2박 3일 대시보드를 단일 파일(index.html)로 최적화하고, 실제 데스크톱(1440×900)·모바일(390×844) 브라우저에서 렌더링 및 인터랙션 검증까지 마쳤습니다.
+
+주요 UI/UX 및 접근성 최적화 내역
+
+현장 이동용 모바일 UX 추가 (ux-patterns Modal / Bottom Sheet 패턴 적용)
+
+플로팅 퀵 독(우측 하단): 페이지 어느 위치에서든 한 번의 탭으로 빠른 환율 계산기 바텀시트와 택시 한자 확대 카드를 열 수 있습니다.
+빠른 환율 계산기 바텀시트: 모바일에서는 하단 시트로 올라오며, 상단 히어로 계산기·예산표·실시간 환율과 양방향 동기화됩니다. (상단 환율 칩 클릭으로도 열림)
+택시 기사님용 고대비 전체화면 카드: 澳門上葡京, 官也街, 議事亭前地, 威尼斯人, 澳門國際機場 5곳을 큰 번체 한자로 띄워주며, Day 1·2·3 일정 카드 안의 택시 카드 버튼과 섹션 04 한자 버튼에서도 바로 열립니다.
+모달 접근성 완비: role="dialog", aria-modal="true", 포커스 트랩(Tab/Shift+Tab), Escape 닫기, 배경 스크롤 잠금, 닫을 때 원래 버튼으로 포커스 복원까지 구현했습니다.
+
+접근성(WCAG 2.1 AA) 및 터치 영역 개선
+
+명도 대비 보정: 다크 배경 위 흐린 보조 텍스트(rgba(255,255,255,.42~.50))를 rgba(255,255,255,.76) 이상으로, 밝은 배경 --muted를 #526058(대비 5.6:1+)으로 상향했습니다.
+모바일 터치 타겟 44px 이상 확보: 상단 아이콘 버튼, 환율 새로고침, 금액 칩(+10~+500), 결제 필터, 한자 목적지 버튼, 플로팅 버튼(48px) 모두 최소 44px 이상으로 확장했습니다.
+ARIA 및 시맨틱 보완: 모바일 아이콘 전용 버튼(#copyBtn, #printBtn)에 aria-label 추가, 일자 탭(tablist / tab)과 #timeline-panel(tabpanel / aria-labelledby) 연결, 예산 입력창 명시적 <label for> 연결, 진행률 링 sr-only 동적 레이블 추가.
+
+일정·예산·시각적 디테일 강화
+
+필터 카운트 배지 & 원클릭 초기화: 일자별 전체 / 현금 / 디지털 / 무료·셔틀 개수를 필터 칩에 실시간 표시하고, 빈 결과 시 전체 일정 보기 버튼을 제공합니다.
+예산 시뮬레이터 개선: 기본 예산 복원 버튼 및 1일 평균 예상 경비 표시를 추가했습니다.
+스크롤 리빌 복구 & 코드 정리: 미작동하던 .reveal CSS 트랜지션을 프로그레시브 방식으로 복구(prefers-reduced-motion 준수), 불필요한 외부 Cloudflare beacon 스크립트 제거, 인라인 SVG 파비콘 추가, 그리고 스크린샷 검증 중 발견한 원본 CSS 특이성 버그(.hero p가 .fx-title과 .fx-note를 흰색으로 덮어쓰던 현상)까지 완전히 수정했습니다.
+Playwright MCP 실측 검증 결과
+콘솔 / 런타임 오류: 0건 (파비콘 포함 에러 없음)
+실시간 환율 API: 정상 수신 (1 HKD = 169.39 KRW · 실시간)
+레이아웃 오버플로우: 데스크톱(1440px), 모바일(390px) 모두 가로 스크롤 없음
+모바일 터치 높이 실측: .topbar .btn 44px / .fx-refresh 44px / .fx-chips button 44px / .filter 44px / .han-btn 44px / .fab 48px
+인터랙션 테스트 통과: Day 2 탭 전환 & 필터 카운트(8 / 2 / 4 / 2), 택시 카드(官也街) 열기/닫기, 모바일 FX 바텀시트 +100 입력 및 상단 계산기 동기화(200 HKD), 예산 수정 및 기본 예산 복원(HK$4,550), 체크리스트 토글 및 초기화
+결과물 및 검증 스크린샷
+최적화된 단일 파일: index.html
+데스크톱 히어로(버그 수정 후): verify_desktop_hero_fixed.png
+택시 기사님용 확대 카드: verify_taxi_modal.png
+모바일 환율 바텀시트: verify_mobile_fx_sheet.png
+
+index.html을 브라우저에서 바로 열어 확인해 보실 수 있으며, 추가로 수정하고 싶은 일정·컬러·기능이 있으면 말씀해 주세요.
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>마카오 2박 3일 · 가족여행 대시보드 | Grand Lisboa Palace</title>
+<meta name="description" content="그랜드 리스보아 팰리스를 거점으로 하는 마카오 2박 3일 가족여행. 실시간 환율 계산기, 예산 시뮬레이터, 결제 전략, 무료 셔틀·공연 시간표, 출국 체크리스트." />
+<meta name="theme-color" content="#0D1411" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%230D1411'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%238FE0C6' font-family='sans-serif' font-weight='700' font-size='18'%3EM%3C/text%3E%3C/svg%3E" />
+<meta property="og:title" content="마카오 2박 3일 · 가족여행 대시보드" />
+<meta property="og:description" content="환율·예산·결제·동선을 한 페이지에. 아이와 걷는 마카오 2박 3일." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<script>document.documentElement.classList.add('js-ready');</script>
+<style>
+/* ============================================================
+   01 · TOKENS (WCAG 2.1 AA Calibrated)
+   ============================================================ */
+:root{
+  --paper:#F5F6F1;
+  --surface:#FFFFFF;
+  --surface-2:#EDF0E8;
+  --surface-3:#E2E7DC;
+  --ink:#0D1411;
+  --ink-2:#1A241F;
+  --body:#2D3A33;
+  --muted:#526058;           /* 6.1:1 on #FFFFFF, 5.6:1 on #F5F6F1 */
+  --ink-muted:rgba(255,255,255,.76); /* >8:1 on #0D1411 */
+  --ink-subtle:rgba(255,255,255,.68);
+  --line:#DDE2D6;
+  --line-2:#C8D0C0;
+
+  --jade:#0B6B57;
+  --jade-deep:#074B3D;
+  --jade-tint:#E3F0EA;
+  --jade-bright:#8FE0C6;
+  --gold:#8B631C;
+  --gold-tint:#F7EEDA;
+  --clay:#B24628;
+  --clay-tint:#FAEAE3;
+
+  --r-lg:22px;
+  --r-md:16px;
+  --r-sm:10px;
+
+  --sh-1:0 1px 2px rgba(13,20,17,.06), 0 12px 32px -18px rgba(13,20,17,.26);
+  --sh-2:0 4px 12px rgba(13,20,17,.08), 0 28px 60px -30px rgba(13,20,17,.48);
+  --sh-fab:0 10px 28px -8px rgba(13,20,17,.45), 0 2px 6px rgba(13,20,17,.18);
+
+  --f-sans:'Pretendard Variable',Pretendard,-apple-system,BlinkMacSystemFont,system-ui,'Segoe UI',sans-serif;
